@@ -13,13 +13,14 @@ class Post extends Model
 {
     use SoftDeletes;
 
-    protected $fillable = ['category_id', 'title', 'body', 'is_published', 'published_at'];
+    protected $fillable = ['category_id', 'title', 'body', 'is_published', 'published_at', 'scheduled_at'];
 
     protected function casts(): array
     {
         return [
             'is_published' => 'boolean',
             'published_at' => 'datetime',
+            'scheduled_at' => 'datetime',
         ];
     }
 
@@ -41,6 +42,20 @@ class Post extends Model
     public function scopePublished(Builder $query): Builder
     {
         return $query->where('is_published', true);
+    }
+
+    public function scopeScheduled(Builder $query): Builder
+    {
+        return $query->where('is_published', false)
+            ->whereNotNull('scheduled_at')
+            ->where('scheduled_at', '>', now());
+    }
+
+    public function scopeDueForPublish(Builder $query): Builder
+    {
+        return $query->where('is_published', false)
+            ->whereNotNull('scheduled_at')
+            ->where('scheduled_at', '<=', now());
     }
 
     public function scopeRecent(Builder $query): Builder

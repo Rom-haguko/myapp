@@ -14,7 +14,7 @@ class CategoryController extends Controller
 
     public function show(Category $category)
     {
-        $category->load('comments');
+        $category->load(['comments' => fn ($q) => $q->approved()]);
         $posts = $category->posts()->published()->recent()->get();
         return view('categories.show', compact('category', 'posts'));
     }

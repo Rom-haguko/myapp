@@ -50,5 +50,10 @@
         </label>
     </p>
 
+    <p>
+        <label>Автопубликация (дата и время):</label><br>
+        <input type="datetime-local" name="scheduled_at" value="{{ old('scheduled_at', isset($post) && $post->scheduled_at ? $post->scheduled_at->format('Y-m-d\TH:i') : '') }}">
+    </p>
+
     <p><button type="submit">Сохранить</button></p>
 </form>

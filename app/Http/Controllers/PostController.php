@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\PostCreated;
+use App\Events\PostPublished;
 use App\Models\Category;
 use App\Models\Post;
 use App\Models\Tag;
@@ -30,6 +32,7 @@ class PostController extends Controller
             'category_id' => 'required|exists:categories,id',
             'tags' => 'array',
             'tags.*' => 'exists:tags,id',
+            'scheduled_at' => 'nullable|date',
         ], [
             'title.required' => 'Введите заголовок.',
             'title.min' => 'Заголовок минимум 3 символа.',
@@ -37,23 +40,32 @@ class PostController extends Controller
             'body.min' => 'Текст минимум 5 символов.',
             'category_id.required' => 'Выберите категорию.',
             'category_id.exists' => 'Такой категории нет.',
+            'scheduled_at.date' => 'Некорректная дата автопубликации.',
         ]);
+
+        $isPublished = $request->boolean('is_published');
 
         $post = Post::create([
             'title' => $data['title'],
             'body' => $data['body'],
             'category_id' => $data['category_id'],
-            'is_published' => $request->boolean('is_published'),
-            'published_at' => $request->boolean('is_published') ? now() : null,
+            'is_published' => $isPublished,
+            'published_at' => $isPublished ? now() : null,
+            'scheduled_at' => $isPublished ? null : ($data['scheduled_at'] ?? null),
         ]);
         $post->tags()->sync($data['tags'] ?? []);
+
+        event(new PostCreated($post));
+        if ($isPublished) {
+            event(new PostPublished($post));
+        }
 
         return redirect()->route('posts.show', $post)->with('success', 'Пост создан!');
     }
 
     public function show(Post $post)
     {
-        $post->load(['category', 'tags', 'comments']);
+        $post->load(['category', 'tags', 'comments' => fn ($q) => $q->approved()]);
         return view('posts.show', compact('post'));
     }
 
@@ -72,6 +84,7 @@ class PostController extends Controller
             'category_id' => 'required|exists:categories,id',
             'tags' => 'array',
             'tags.*' => 'exists:tags,id',
+            'scheduled_at' => 'nullable|date',
         ], [
             'title.required' => 'Введите заголовок.',
             'title.min' => 'Заголовок минимум 3 символа.',
@@ -79,18 +92,50 @@ class PostController extends Controller
             'body.min' => 'Текст минимум 5 символов.',
             'category_id.required' => 'Выберите категорию.',
             'category_id.exists' => 'Такой категории нет.',
+            'scheduled_at.date' => 'Некорректная дата автопубликации.',
         ]);
+
+        $wasPublished = $post->is_published;
+        $isPublished = $request->boolean('is_published');
 
         $post->update([
             'title' => $data['title'],
             'body' => $data['body'],
             'category_id' => $data['category_id'],
-            'is_published' => $request->boolean('is_published'),
-            'published_at' => $request->boolean('is_published') ? ($post->published_at ?? now()) : null,
+            'is_published' => $isPublished,
+            'published_at' => $isPublished ? ($post->published_at ?? now()) : null,
+            'scheduled_at' => $isPublished ? null : ($data['scheduled_at'] ?? null),
         ]);
         $post->tags()->sync($data['tags'] ?? []);
 
+        if (!$wasPublished && $isPublished) {
+            event(new PostPublished($post));
+        }
+
         return redirect()->route('posts.show', $post)->with('success', 'Пост обновлён!');
+    }
+
+    public function publish(Post $post)
+    {
+        $post->update([
+            'is_published' => true,
+            'published_at' => now(),
+            'scheduled_at' => null,
+        ]);
+
+        event(new PostPublished($post));
+
+        return redirect()->route('posts.show', $post)->with('success', 'Пост опубликован!');
+    }
+
+    public function unpublish(Post $post)
+    {
+        $post->update([
+            'is_published' => false,
+            'published_at' => null,
+        ]);
+
+        return redirect()->route('posts.show', $post)->with('success', 'Пост снят с публикации!');
     }
 
     public function destroy(Post $post)

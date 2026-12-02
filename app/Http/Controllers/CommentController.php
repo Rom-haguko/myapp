@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\CommentAdded;
 use App\Models\Category;
 use App\Models\Post;
 use Illuminate\Http\Request;
@@ -10,6 +11,8 @@ class CommentController extends Controller
 {
     public function storeForPost(Request $request, Post $post)
     {
+        abort_unless($post->is_published, 403, 'Комментировать можно только опубликованные посты.');
+
         $data = $request->validate([
             'text' => 'required|string|min:2|max:1000',
         ], [
@@ -17,9 +20,14 @@ class CommentController extends Controller
             'text.min' => 'Комментарий минимум 2 символа.',
         ]);
 
-        $post->comments()->create($data);
+        $comment = $post->comments()->create([
+            'text' => $data['text'],
+            'status' => 'pending',
+        ]);
 
-        return back()->with('success', 'Комментарий добавлен!');
+        event(new CommentAdded($comment));
+
+        return back()->with('success', 'Комментарий отправлен на модерацию!');
     }
 
     public function storeForCategory(Request $request, Category $category)
@@ -31,8 +39,13 @@ class CommentController extends Controller
             'text.min' => 'Комментарий минимум 2 символа.',
         ]);
 
-        $category->comments()->create($data);
+        $comment = $category->comments()->create([
+            'text' => $data['text'],
+            'status' => 'pending',
+        ]);
 
-        return back()->with('success', 'Комментарий добавлен!');
+        event(new CommentAdded($comment));
+
+        return back()->with('success', 'Комментарий отправлен на модерацию!');
     }
 }
